@@ -1,6 +1,6 @@
 /* English Quest 1 – Lern-App Englisch 1. Klasse AHS (Lionel, MORE! 1) */
 'use strict';
-const VERSION='1.0.0';
+const VERSION='1.0.1';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const sh=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -271,12 +271,16 @@ const micBtn=w=>SR?`<button type="button" class="speak mic" data-w="${esc(w)}" a
 let recog;
 function listenMic(word,out){if(!SR){toast('Spracherkennung ist auf diesem Gerät nicht verfügbar.');return}stopSpeak();
   try{recog&&recog.abort()}catch(e){}recog=new SR();recog.lang=S.accent==='US'?'en-US':'en-GB';recog.maxAlternatives=5;recog.interimResults=false;
-  if(out)out.textContent='🎙️ Ich höre zu … sprich jetzt!';let got=false;
-  recog.onend=()=>{if(!got&&out&&/höre zu/.test(out.textContent))out.textContent='Ich habe nichts gehört. Tippe nochmal auf 🎤 und sprich gleich danach.'};
+  if(out)out.textContent='🎙️ Ich höre zu … sprich jetzt!';let got=false;const me=recog;
+  // iPhone: Spracherkennung bleibt manchmal hängen -> nach 7 s beenden, nach 10 s sicher abbrechen
+  clearTimeout(listenMic.t1);clearTimeout(listenMic.t2);
+  listenMic.t1=setTimeout(()=>{if(recog===me&&!got)try{me.stop()}catch(e){}},7000);
+  listenMic.t2=setTimeout(()=>{if(recog===me&&!got){try{me.abort()}catch(e){}if(out&&/höre zu/.test(out.textContent))out.textContent='Ich habe nichts gehört. Tippe nochmal auf 🎤 und sprich gleich danach.'}},10000);
+  recog.onend=()=>{clearTimeout(listenMic.t1);clearTimeout(listenMic.t2);if(!got&&out&&/höre zu/.test(out.textContent))out.textContent='Ich habe nichts gehört. Tippe nochmal auf 🎤 und sprich gleich danach.'};
   recog.onresult=ev=>{got=true;const al=[...ev.results[0]].map(a=>a.transcript);const want=alts(word);const hit=al.some(a=>{const n=norm(a);return want.some(w=>n===w||n.includes(w)||lev(n,w)<=1)});
     if(out)out.innerHTML=hit?'✅ <b>Super ausgesprochen!</b>':'🤔 Ich habe „'+esc(al[0]||'')+'“ verstanden. Hör nochmal zu und versuch es noch einmal.';
     if(hit){beep('ok');if(R&&!R.station){}addXp(2);save()}};
-  recog.onerror=ev=>{got=true;const m={'not-allowed':'Bitte erlaube der App den Zugriff auf das Mikrofon (Handy-Einstellungen).','service-not-allowed':'Die Spracherkennung ist hier gesperrt. Am iPhone: Einstellungen › Allgemein › Tastatur › „Diktierfunktion“ einschalten.','audio-capture':'Kein Mikrofon gefunden.','network':'Die Spracherkennung braucht Internet. Bitte prüfe die Verbindung.','no-speech':'Ich habe nichts gehört. Tippe nochmal auf 🎤 und sprich gleich danach.','aborted':''};if(out&&ev.error in m){if(m[ev.error])out.textContent=m[ev.error]}else if(out)out.textContent='Das hat nicht geklappt ('+ev.error+'). Tippe nochmal auf 🎤.'};
+  recog.onerror=ev=>{got=true;const m={'not-allowed':'Bitte erlaube der App den Zugriff auf das Mikrofon (Handy-Einstellungen).','service-not-allowed':'Die Spracherkennung ist hier gesperrt. Am iPhone: Einstellungen › Allgemein › Tastatur › „Diktierfunktion“ und unter Einstellungen › Siri die Siri-Funktion einschalten.','audio-capture':'Kein Mikrofon gefunden.','network':'Die Spracherkennung braucht Internet. Bitte prüfe die Verbindung.','no-speech':'Ich habe nichts gehört. Tippe nochmal auf 🎤 und sprich gleich danach.','aborted':''};if(out&&ev.error in m){if(m[ev.error])out.textContent=m[ev.error]}else if(out)out.textContent='Das hat nicht geklappt ('+ev.error+'). Tippe nochmal auf 🎤.'};
   try{recog.start()}catch(e){if(out)out.textContent='Das Mikrofon konnte nicht starten. Tippe nochmal auf 🎤.'}}
 
 /* ================= Mini-Spiele ================= */
@@ -390,7 +394,7 @@ function gRunner(){const g=G;const verbMode=g.type==='jumper';const vs=g.verbs&&
       if(e.t==='orb'&&!e.q.done&&e.x<P.x-60){e.q.done=true;g.missed.push(e.q.key);$('#gQ').textContent='Verpasst! Richtig: '+e.q.ans}}
     ents=ents.filter(e=>e.x>-160&&!(e.gone&&e.t==='box'));
     // Zeichnen
-    const sky=x.createLinearGradient(0,0,0,H);if(verbMode){sky.addColorStop(0,'#120b3d');sky.addColorStop(1,'#3d22a8')}else{sky.addColorStop(0,'#7fd3ff');sky.addColorStop(1,'#e8d8ff')}
+    const sky=x.createLinearGradient(0,0,0,H);if(verbMode){sky.addColorStop(0,'#120b3d');sky.addColorStop(1,'#3d22a8')}else{sky.addColorStop(0,'#7fd3ff');sky.addColorStop(1,'#d4f1ee')}
     x.fillStyle=sky;x.fillRect(0,0,W0,H);
     if(verbMode){x.fillStyle='#fff';for(const s of stars){x.globalAlpha=.5+.5*Math.sin((now/400)+s.x);x.beginPath();x.arc(((s.x-dist*.05)%W0+W0)%W0,s.y,s.r,0,7);x.fill()}x.globalAlpha=1;x.fillStyle='#ffd34d';x.beginPath();x.arc(W0-60,50,22,0,7);x.fill()}
     else{x.fillStyle='#fff8';for(let i=0;i<3;i++){const cx=((i*170-dist*.1)%(W0+120)+W0+120)%(W0+120)-60;x.beginPath();x.arc(cx,50+i*18,18,0,7);x.arc(cx+20,44+i*18,22,0,7);x.arc(cx+42,52+i*18,16,0,7);x.fill()}}
@@ -478,7 +482,7 @@ function dict(q){q=q.trim().toLowerCase();const r=(q?W.filter(w=>w.en.toLowerCas
   const vr=q?V.filter(v=>[v.b,v.p,v.de].some(x=>x.toLowerCase().includes(q))).slice(0,10):[];
   $('#dres').innerHTML=!q?'<li class="hint">Tippe ein Wort ein, z. B. „pencil“ oder „Bleistift“.</li>':(r.map(w=>`<li><span><b>${esc(w.en)}</b> – ${esc(w.de)} <span class="pill">U${w.u}</span></span>${spkBtn(w.en)}</li>`).join('')+vr.map(v=>`<li><span><b>${esc(v.b)} – ${esc(v.p)}</b> – ${esc(v.de)} <span class="pill">Verb</span></span>${spkBtn(`${v.b}, ${v.p}`)}</li>`).join(''))||'<li class="hint">Nichts gefunden.</li>'}
 function spNext(){const u=+($('#spU')||{value:0}).value;let pool=u?UNITS[u-1].words:W.filter(w=>seen(w.k));if(pool.length<3)pool=UNITS[0].words;const w=sh(pool)[0];
-  $('#spBox').innerHTML=`<div class="wcard" style="--uc:#8a4dff"><div class="en">${esc(w.en)}</div><div class="de">${esc(w.de)}</div><div class="row">${spkBtn(w.en)}${spkBtn(w.en,1)}${micBtn(w.en)}</div></div><p class="hint" id="micRes2" style="text-align:center;font-size:17px"></p>`;speak(w.en)}
+  $('#spBox').innerHTML=`<div class="wcard" style="--uc:#0aa5c0"><div class="en">${esc(w.en)}</div><div class="de">${esc(w.de)}</div><div class="row">${spkBtn(w.en)}${spkBtn(w.en,1)}${micBtn(w.en)}</div></div><p class="hint" id="micRes2" style="text-align:center;font-size:17px"></p>`;speak(w.en)}
 function showWordList(u){const U=UNITS[u-1];$('#trainSub').innerHTML=trainBack()+`<h2>${U.e} Unit ${u}: ${esc(U.t)}</h2><p class="hint">✅ = sicher gelernt</p><div class="card"><ul class="list">${U.words.map(w=>`<li><span><b>${esc(w.en)}</b> ${mastered(w.k)?'✅':''}<br><span class="hint">${esc(w.de)}</span></span>${spkBtn(w.en)}</li>`).join('')}</ul></div>`+trainBack();scrollTo(0,0)}
 function startExam(){const us=[...examSel].sort((a,b)=>a-b);if(!us.length){toast('Bitte zuerst mindestens eine Unit wählen.');return}
   const Us=us.map(i=>UNITS[i-1]);const ws=sh(Us.flatMap(u=>u.words));const st=[];
