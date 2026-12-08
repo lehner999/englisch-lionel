@@ -1,0 +1,17 @@
+{
+  "name": "Lionels English Quest",
+  "short_name": "English Quest",
+  "description": "Englisch-Lern-App für die 1. Klasse AHS (MORE! 1): Vokabeln, Irregular Verbs, Grammatik, Lesen, Hören und Mini-Spiele.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#eefaf8",
+  "theme_color": "#0b7fa8",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
