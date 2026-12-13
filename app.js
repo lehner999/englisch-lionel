@@ -1,6 +1,6 @@
 /* English Quest 1 – Lern-App Englisch 1. Klasse AHS (Lionel, MORE! 1) */
 'use strict';
-const VERSION='1.2.0';
+const VERSION='1.2.1';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const sh=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -673,7 +673,12 @@ let tab='path';
 function setTab(t){tab=t;$$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+t));$$('nav.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));scrollTo(0,0);refreshAll()}
 $('nav.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.tab)});
 function refreshAll(){renderHeader();if(tab==='path')renderPath();if(tab==='train'){if(!$('#trainSub').innerHTML)showTrain();else $('#mistCount').textContent=dueKeys().length+' fällig'}if(tab==='games')renderGames();if(tab==='me')renderMe()}
-$('#ver').textContent=VERSION;$('#wCount').textContent=W.length+' Wörter';$('#verbCount').textContent=V.length+' Verben';
+$('#ver').textContent=VERSION;
+// Update-Knopf: neue Version laden. Der Lernstand (eigener Speicher) wird dabei NICHT gelöscht, nur die App-Dateien.
+$('#updBtn').addEventListener('click',async()=>{$('#updMsg').textContent='Suche nach Updates …';saveNow();
+  try{const r=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(r)await r.update()}catch(e){}
+  try{const ks=await caches.keys();await Promise.all(ks.filter(k=>/-quest-v\d+$/.test(k)).map(k=>caches.delete(k)))}catch(e){}
+  setTimeout(()=>location.reload(),400)});$('#wCount').textContent=W.length+' Wörter';$('#verbCount').textContent=V.length+' Verben';
 renderHeader();renderPath();showTrain();renderGames();
 document.addEventListener('click',()=>askPersist(),{once:true});
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
