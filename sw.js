@@ -3,8 +3,8 @@
    und wird hier NIE gelöscht. Beim Aufräumen werden nur alte Caches "lionel-quest-…" entfernt.
    Der Name beginnt bewusst NICHT mit "english-quest-", weil Emilians App auf derselben Domain
    diese Caches aufräumt. */
-const APP = 'lionel-quest-v4';
-const FILES = ['./', './index.html', './app.js', './data-units.js', './data-grammar.js', './data-more.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
+const APP = 'lionel-quest-v5';
+const FILES = ['./', './index.html', './app.js', './data-units.js', './data-grammar.js', './data-more.js', './data-practice.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(APP).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });

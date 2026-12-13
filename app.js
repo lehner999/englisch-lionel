@@ -1,6 +1,6 @@
 /* English Quest 1 – Lern-App Englisch 1. Klasse AHS (Lionel, MORE! 1) */
 'use strict';
-const VERSION='1.1.0';
+const VERSION='1.2.0';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const sh=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -52,6 +52,17 @@ const STOPW=new Set(['to','the','a','an','of','in','on','at','for','with','and',
 function clozeOf(w){const raw=w.en.split(' / ')[0];const toks=raw.split(/(\s+)/);let bi=-1,bl=0;
   toks.forEach((t,i)=>{const c=t.replace(/[^A-Za-z'-]/g,'');if(c.length>bl&&!STOPW.has(c.toLowerCase())&&/^[A-Za-z][A-Za-z-]*$/.test(c)){bl=c.length;bi=i}});
   if(bi<0||bl<3)return null;const word=toks[bi].replace(/[^A-Za-z'-]/g,'');return{word,shown:toks.map((t,i)=>i===bi?t.replace(word,'_____'):t).join('')}}
+
+// Praxis-Werkstatt Present simple
+function normS(t){return String(t).toLowerCase().replace(/[’`´‘]/g,"'").replace(/\bdoesn't\b/g,'does not').replace(/\bdon't\b/g,'do not').replace(/\bisn't\b/g,'is not').replace(/\baren't\b/g,'are not').replace(/\bi'm\b/g,'i am').replace(/[.,!?;:"]/g,' ').replace(/\s+/g,' ').trim()}
+const PS=[];for(const typ of ['form','neg','q','day','order']){PRACTICE[typ].trim().split('\n').forEach((l,i)=>{const [main,tip]=l.split(' # ');const p=main.split(' | ').map(x=>x.trim());PS.push({k:`ps.${typ}.${i}`,typ,q:p[0],ans:p[1]||p[0],tip:(tip||'').trim()})})}
+function qPractice(it){const lbl={form:'Setz das Verb in der richtigen Form ein',neg:'Schreib den verneinten Satz',q:'Schreib die Frage',day:'Schreib einen ganzen Satz über Lisas Tag'};
+  if(it.typ==='order')return{qt:'order',kind:'p',key:it.k,label:'Bring die Wörter in die richtige Reihenfolge',ans:it.ans,sayAns:it.ans};
+  if(it.typ==='form'){const full=it.q.replace(/___ \([^)]*\)/,it.ans);return{qt:'type',kind:'p',key:it.k,label:lbl.form,prompt:esc(it.q).replace('___','<span class="gap">&nbsp;?&nbsp;</span>'),sent:true,answers:[norm(it.ans)],show:full,sayAns:full,tip:it.tip}}
+  return{qt:'type',kind:'p',key:it.k,sx:true,label:lbl[it.typ],prompt:esc(it.q),sent:true,answers:it.ans.split(' / ').map(normS),show:it.ans,sayAns:it.ans,tip:it.tip}}
+function startPractice(){const pick=(t,n)=>{const a=PS.filter(x=>x.typ===t);return [...sh(a.filter(x=>!mastered(x.k))),...sh(a.filter(x=>mastered(x.k)))].slice(0,n)};
+  const st=[{t:'psintro'},...[...pick('form',4),...pick('neg',2),...pick('q',2),...pick('day',3),...pick('order',1)].map(qPractice)];
+  startRun({title:'Present simple – Praxis',steps:st,restart:startPractice})}
 
 /* ================= Speicher ================= */
 const KEY='lionel-englisch-v1',CN='lionel-englisch-state',CU='./lionel-englisch-state.json',IDB='lionel-englisch';
@@ -207,6 +218,8 @@ function renderStep(){setBar();const s=R.steps[R.i];const b=$('#rbody'),f=$('#rf
   if(!s)return finishRun();
   if(s.t==='intro'){const w=s.w;b.innerHTML=`<div class="qk"><span class="newtag">NEU</span> Neues Wort</div><div class="wcard"><div class="en">${esc(w.en)}</div><div class="de">${esc(w.de)}</div><div class="row">${spkBtn(w.en)}${spkBtn(w.en,1)}${micBtn(w.en)}</div></div><p class="hint" style="text-align:center">Hör dir das Wort an und sprich es laut nach.</p><p class="hint" id="micRes" style="text-align:center"></p>`;
     f.innerHTML='<button class="btn go wide" id="next" type="button">Weiter</button>';if(S.auto)speak(w.en);return}
+  if(s.t==='psintro'){b.innerHTML=`<div class="qk">Praxis-Werkstatt</div><h2 style="margin-top:4px">Present simple 🛠️</h2><p class="hint">Hier schreibst du echte Sätze: Verbformen, Verneinungen, Fragen und einen Tagesablauf.</p><div class="card expl">${PRACTICE.intro}</div>`;
+    f.innerHTML='<button class="btn go wide" id="next" type="button">Los geht\'s!</button>';return}
   if(s.t==='explain'){const g=GRAMMAR[s.topic];b.innerHTML=`<div class="qk">Grammatik</div><h2 style="margin-top:4px">${esc(g.t)}</h2><p class="hint">${esc(g.de)}</p><div class="card expl">${g.ex}</div>`;
     f.innerHTML='<button class="btn go wide" id="next" type="button">Verstanden, los geht\'s!</button>';return}
   if(s.t==='verbs'){b.innerHTML=`<div class="qk">Irregular Verbs</div><h2 style="margin-top:4px">Diese Verben lernst du jetzt</h2><p class="hint">Tipp auf 🔊 und sprich beide Formen laut mit.</p><table class="tbl"><tr><th>Grundform</th><th>Past simple</th><th></th></tr>${s.vs.map(v=>`<tr><td><b>${esc(v.b)}</b><br><span class="hint">${esc(v.de)}</span></td><td>${esc(v.p)}</td><td>${spkBtn(`${v.b}, ${v.p}`,1)}</td></tr>`).join('')}</table>`;
@@ -238,7 +251,7 @@ function judge(ok,soft,given){const s=R.steps[R.i];if(R.answered)return;R.answer
     const wrote=s.kind==='v'&&s.qt==='type'&&!s.de;
     rec(s.key,ok,soft,wrote);
     if(wrote){const u=WK[s.key].u,x=S.wr[u]||(S.wr[u]=[0,0]);x[1]++;if(ok)x[0]++}
-    if(R.test){R.log.push({s,given,ok});save();R.i++;renderStep();return}
+    if(R.test)R.log.push({s,given,ok});
     if(!ok&&s.kind!=='r'&&!R.noRetry){const cp=Object.assign({},s,{retry:true,opts:s.opts?sh(s.opts):s.opts});
       // Vokabeln kommen nach drei anderen Aufgaben noch einmal dran
       if(s.kind==='v')R.steps.splice(Math.min(R.steps.length,R.i+4),0,cp);else R.steps.push(cp)}}
@@ -249,16 +262,17 @@ function judge(ok,soft,given){const s=R.steps[R.i];if(R.answered)return;R.answer
   let x='';if(soft)x='Fast perfekt! Achte auf die Schreibweise: <b>'+esc(s.show)+'</b>';
   else if(!ok&&s.qt==='type'&&s.kind==='v'&&given!=null&&!s.de){x=`Du: <s>${esc(given)}</s><br>Richtig: <b class="dmw">${diffMark(given,s.answers)}</b>`+(norm(s.show)!==s.answers[0]?`<br><span class="hint">${esc(s.show)}</span>`:'')}
   else if(!ok){x='Richtig ist: <b>'+esc(s.show||s.ans)+'</b>';if(s.tip)x+='<br>💡 '+esc(s.tip)}
+  else if(ok&&s.kind==='p'&&s.show&&s.qt!=='order')x='<b>'+esc(s.show)+'</b>';
   else if(s.show&&s.qt!=='mc')x='<b>'+esc(s.show)+'</b>';else if(s.tip)x='💡 '+esc(s.tip);
   if(s.extra)x+=(x?'<br>':'')+esc(s.extra);
   // Falsch geschriebene Vokabel: einmal richtig abschreiben, dann geht es weiter
-  const copy=!ok&&s.qt==='type'&&s.kind==='v'&&!s.de;
+  const copy=!ok&&s.qt==='type'&&s.kind==='v'&&!s.de&&!R.test;
   f.innerHTML=`<div class="fb">${ok?(soft?'Fast! 👍':praise):'Nicht ganz 💪'}</div>${x?`<div class="fbx">${x}</div>`:''}${copy?`<input class="txt" id="cp" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" placeholder="Schreib es einmal richtig ab …" style="margin:8px 0">`:''}<button class="btn ${ok?'green':'red'} wide" id="next" type="button"${copy?' disabled':''}>Weiter</button>`;
   if(S.auto&&s.sayAns)speak(s.sayAns);setTimeout(()=>{const n=copy?$('#cp'):$('#next');n&&n.focus({preventScroll:true})},50)}
 $('#run').addEventListener('input',e=>{if(e.target.id!=='cp'||!R)return;const s=R.steps[R.i];if(!s)return;const ok=checkTyped(e.target.value,s.answers)===2;
   const n=$('#next');if(ok&&n.disabled){n.disabled=false;e.target.classList.add('ok');beep('ok')}})
 function checkCurrent(){const s=R.steps[R.i];
-  if(s.qt==='type'){const v=$('#ans').value;if(!v.trim())return;const r=s.de?checkDe(v,s.answers):checkTyped(v,s.answers);
+  if(s.qt==='type'){const v=$('#ans').value;if(!v.trim())return;const r=s.de?checkDe(v,s.answers):s.sx?(s.answers.includes(normS(v))?2:0):checkTyped(v,s.answers);
     // Vokabeln: Rechtschreibung streng (Tippfehler = falsch); Verben wie bisher
     const strict=s.kind==='v';const ok=strict?r===2:r>0;$('#ans').classList.add(ok?'ok':'no');$('#ans').readOnly=true;judge(ok,!strict&&r===1,v)}
   else if(s.qt==='verb2'){const a=$('#a1').value,b=$('#a2').value;if(!a.trim()||!b.trim())return;
@@ -266,18 +280,18 @@ function checkCurrent(){const s=R.steps[R.i];
     $('#a1').classList.add(ra?'ok':'no');$('#a2').classList.add(rb?'ok':'no');$('#a1').readOnly=$('#a2').readOnly=true;judge(ra>0&&rb>0,(ra===1||rb===1)&&ra>0&&rb>0)}
   else if(s.qt==='order'||s.qt==='letters'){const got=s.pick.map(j=>s.mix[j].p).join(s.qt==='order'?' ':'');const want=s.qt==='order'?s.ans:s.word;
     const ok=norm(got)===norm(want);if(!s.show)s.show=want;judge(ok)}}
-function startVocabTest(){const u=+$('#vtU').value,dir=$('#vtD').value;let pool=u?UNITS[u-1].words:W.filter(w=>seen(w.k));
+function startVocabTest(){const u=+$('#vtU').value,dir=$('#vtD').value,mode=$('#vtM').value;let pool=u?UNITS[u-1].words:W.filter(w=>seen(w.k));
   if(pool.length<10){toast('Du hast noch zu wenige Wörter gesehen. Wähl bitte eine Unit.');return}
   const ws=sh(pool).slice(0,20);
-  startRun({title:'Vokabeltest '+(u?'Unit '+u:'gemischt'),uc:u?UNITS[u-1].c:null,test:true,noRetry:true,log:[],vt:{u,dir},steps:ws.map(w=>qVocab(w,dir==='en'?'deType':'type')),restart:startVocabTest})}
+  startRun({title:(mode==='mc'?'Auswahltest ':'Vokabeltest ')+(u?'Unit '+u:'gemischt'),uc:u?UNITS[u-1].c:null,test:true,noRetry:true,log:[],vt:{u,dir,m:mode},steps:ws.map(w=>qVocab(w,mode==='mc'?(dir==='en'?'en2de':'de2en'):(dir==='en'?'deType':'type'))),restart:startVocabTest})}
 const NOTEN=[[90,1,'Sehr gut'],[80,2,'Gut'],[65,3,'Befriedigend'],[50,4,'Genügend'],[0,5,'Nicht genügend']];
 function finishTest(){const n=R.log.length,ok=R.log.filter(l=>l.ok).length,p=n?Math.round(100*ok/n):0;const nt=NOTEN.find(x=>p>=x[0]);
-  S.vt.unshift({d:dkey(),u:R.vt.u,dir:R.vt.dir,p,ok,n,note:nt[1]});S.vt=S.vt.slice(0,15);
+  S.vt.unshift({d:dkey(),u:R.vt.u,dir:R.vt.dir,m:R.vt.m,p,ok,n,note:nt[1]});S.vt=S.vt.slice(0,15);
   const bad=R.log.filter(l=>!l.ok);R.vtWrong=bad.map(l=>WK[l.s.key]);const nb=checkBadges();save();beep('done');if(p>=90)confetti();
   $('#runBar').style.width='100%';
-  $('#rbody').innerHTML=`<div class="res"><h2>Vokabeltest ✍️</h2><div class="num">${ok} / ${n}</div><p class="hint">${p} % richtig</p>
+  $('#rbody').innerHTML=`<div class="res"><h2>${R.vt.m==='mc'?'Auswahltest 👆':'Vokabeltest ✍️'}</h2><div class="num">${ok} / ${n}</div><p class="hint">${p} % richtig</p>
    <div class="card"><b style="font:800 26px var(--display)">Note ${nt[1]}</b><div class="hint">${nt[2]} · Schlüssel: ab 90 % Sehr gut, ab 80 % Gut, ab 65 % Befriedigend, ab 50 % Genügend</div></div>
-   ${bad.length?`<div class="card" style="text-align:left"><h3>Fehlerwörter</h3><ul class="list">${bad.map(l=>`<li><span>${esc(l.s.de?WK[l.s.key].en:WK[l.s.key].de)}<br><s class="hint">${esc(l.given||'–')}</s></span><b class="dmw">${l.s.de?esc(l.s.show):diffMark(l.given||'',l.s.answers)}</b></li>`).join('')}</ul>
+   ${bad.length?`<div class="card" style="text-align:left"><h3>Fehlerwörter</h3><ul class="list">${bad.map(l=>{const w=WK[l.s.key],toDe=l.s.de||l.s.ans===w.de;return `<li><span>${esc(toDe?w.en:w.de)}<br><s class="hint">${esc(l.given||'–')}</s></span><b class="dmw">${l.s.qt==='mc'||l.s.de?esc(toDe?w.de:w.en):diffMark(l.given||'',l.s.answers)}</b></li>`}).join('')}</ul>
    <button class="btn go wide" id="vtFix" type="button">Fehlerwörter jetzt üben</button></div>`:'<p>Alles richtig! 🏆</p>'}
    <p><span class="pill">+${R.xp} XP</span></p>${nb.map(b=>`<div class="card"><div style="font-size:40px">${b.i}</div><b>Neues Abzeichen: ${esc(b.n)}</b></div>`).join('')}</div>`;
   $('#rfoot').innerHTML=`<div style="display:flex;gap:10px"><button class="btn wide" id="again" type="button">Neuer Test</button><button class="btn go wide" id="done" type="button">Fertig</button></div>`;
@@ -311,7 +325,7 @@ $('#run').addEventListener('click',e=>{const t=e.target;
   if(t.closest('#showTxt')){$('#rtx').hidden=!$('#rtx').hidden;return}
   if(t.closest('#chk')){checkCurrent();return}
   const o=t.closest('.opt');if(o&&!R.answered){const s=R.steps[R.i];const ok=s.opts[+o.dataset.o]===s.ans;
-    $$('.opt').forEach(el=>{const v=s.opts[+el.dataset.o];if(v===s.ans)el.classList.add('ok');else if(el===o)el.classList.add('no');else el.classList.add('dim')});judge(ok);return}
+    $$('.opt').forEach(el=>{const v=s.opts[+el.dataset.o];if(v===s.ans)el.classList.add('ok');else if(el===o)el.classList.add('no');else el.classList.add('dim')});judge(ok,false,s.opts[+o.dataset.o]);return}
   const wt=t.closest('.wt');if(wt&&!R.answered){const s=R.steps[R.i];if(wt.dataset.j!=null&&!wt.classList.contains('used'))s.pick.push(+wt.dataset.j);else if(wt.dataset.x!=null)s.pick.splice(+wt.dataset.x,1);orderRender(s);return}
 });
 $('#run').addEventListener('keydown',e=>{if(e.key!=='Enter'||!R)return;e.preventDefault();
@@ -541,14 +555,15 @@ function trainBack(){return '<button class="btn small" type="button" data-go="ba
 function showTrain(sub){const T=$('#v-train .tiles'),B=$('#trainSub');if(!sub||sub==='back'){T.hidden=false;B.innerHTML='';$('#mistCount').textContent=dueKeys().length+' fällig';return}
   T.hidden=true;let h=trainBack();
   if(sub==='vocab'){h+=`<h2>Vokabeln 📖</h2><button class="btn go wide" type="button" data-act="vmix">Gemischt aus allen Units üben</button>`+UNITS.map(u=>`<div class="card" style="border-left:8px solid ${u.c}"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><b>${u.e} Unit ${u.id}: ${esc(u.t)}</b><div class="hint">${countM(u.words)} / ${u.words.length} sicher · ${u.words.filter(w=>seen(w.k)).length} gesehen</div></div></div><div style="display:flex;gap:8px;margin-top:8px"><button class="btn small" type="button" data-act="vu" data-u="${u.id}">Üben</button><button class="btn small" type="button" data-act="vl" data-u="${u.id}">Wortliste</button></div></div>`).join('')}
-  if(sub==='vtest'){h+=`<h2>Vokabeltest ✍️</h2><p class="hint">Wie eine Vokabelüberprüfung in der Schule: 20 Wörter, alles wird geschrieben. Die Auflösung kommt erst am Ende, mit Note.</p>
+  if(sub==='vtest'){h+=`<h2>Vokabeltest ✍️</h2><p class="hint">Wie eine Vokabelüberprüfung in der Schule: 20 Wörter, nach jeder Antwort siehst du, ob sie stimmt. Am Ende gibt es eine Note.</p>
+    <div class="field"><select id="vtM"><option value="write">✍️ Schreibtest: Wörter selbst schreiben</option><option value="mc">👆 Auswahltest: richtiges Wort antippen</option></select></div>
     <div class="field"><select id="vtU"><option value="0">Alle Wörter, die ich schon gesehen habe</option>${UNITS.map(u=>`<option value="${u.id}">Unit ${u.id}: ${esc(u.t)}</option>`).join('')}</select></div>
     <div class="field"><select id="vtD"><option value="de">Deutsch → Englisch schreiben</option><option value="en">Englisch → Deutsch schreiben</option></select></div>
     <button class="btn go wide" type="button" data-act="vtest">Test starten</button>
-    ${S.vt.length?`<div class="card"><h3>Letzte Tests</h3><ul class="list">${S.vt.map(x=>`<li><span>${x.d.split('-').reverse().join('.')} · ${x.u?'Unit '+x.u:'gemischt'} · ${x.dir==='en'?'EN → DE':'DE → EN'}</span><b>${x.ok}/${x.n} · Note ${x.note}</b></li>`).join('')}</ul></div>`:''}`}
+    ${S.vt.length?`<div class="card"><h3>Letzte Tests</h3><ul class="list">${S.vt.map(x=>`<li><span>${x.d.split('-').reverse().join('.')} · ${x.m==='mc'?'Auswahl':'Schreiben'} · ${x.u?'Unit '+x.u:'gemischt'} · ${x.dir==='en'?'EN → DE':'DE → EN'}</span><b>${x.ok}/${x.n} · Note ${x.note}</b></li>`).join('')}</ul></div>`:''}`}
   if(sub==='verbs'){h+=`<h2>Irregular Verbs ⚡</h2><p class="hint">${countM(V)} von ${V.length} Verben sicher gelernt. ✅ = sicher</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn go" type="button" data-act="vtrain">10 Verben trainieren</button><button class="btn" type="button" data-act="vblitz">⚡ Verb-Blitz</button></div>
     <div class="card"><p class="hint">Das past simple kommt in MORE! 1 ab Unit 12. Im Lernpfad gibt es die Verb-Station deshalb in Unit 12 bis 15.</p><table class="tbl"><tr><th>Grundform</th><th>Past simple</th><th></th></tr>${V.map(v=>`<tr><td><b>${esc(v.b)}</b> ${mastered(v.k)?'✅':''}<br><span class="hint">${esc(v.de)}</span></td><td>${esc(v.p)}</td><td>${spkBtn(`${v.b}, ${v.p}`,1)}</td></tr>`).join('')}</table></div>`}
-  if(sub==='grammar'){h+=`<h2>Grammatik 🧩</h2>`+Object.keys(GRAMMAR).map(t=>{const g=GRAMMAR[t],gs=S.gs[t];const us=UNITS.filter(u=>u.g.includes(t)).map(u=>u.id);return `<div class="card"><b>${esc(g.t)}</b><div class="hint">${esc(g.de)} · ${us.length?'Unit '+us.join(', '):'Zusatzthema'}${gs?` · ${Math.round(100*gs[0]/gs[1])} % richtig`:''}</div><div style="display:flex;gap:8px;margin-top:8px"><button class="btn small" type="button" data-act="gex" data-t="${t}">Erklärung</button><button class="btn small go" type="button" data-act="gq" data-t="${t}">Üben</button></div><div class="expl" id="ex-${t}" hidden style="margin-top:10px">${g.ex}</div></div>`}).join('')}
+  if(sub==='grammar'){h+=`<h2>Grammatik 🧩</h2><div class="card" style="border-left:8px solid #1fbf6a"><b>🛠️ Present simple – Praxis-Werkstatt</b><div class="hint">Ganze Sätze schreiben: Verbformen, Verneinung, Fragen, Tagesablauf · ${PS.filter(x=>mastered(x.k)).length} / ${PS.length} sicher</div><button class="btn small go" type="button" data-act="psw" style="margin-top:8px">Üben</button></div>`+Object.keys(GRAMMAR).map(t=>{const g=GRAMMAR[t],gs=S.gs[t];const us=UNITS.filter(u=>u.g.includes(t)).map(u=>u.id);return `<div class="card"><b>${esc(g.t)}</b><div class="hint">${esc(g.de)} · ${us.length?'Unit '+us.join(', '):'Zusatzthema'}${gs?` · ${Math.round(100*gs[0]/gs[1])} % richtig`:''}</div><div style="display:flex;gap:8px;margin-top:8px"><button class="btn small" type="button" data-act="gex" data-t="${t}">Erklärung</button><button class="btn small go" type="button" data-act="gq" data-t="${t}">Üben</button></div><div class="expl" id="ex-${t}" hidden style="margin-top:10px">${g.ex}</div></div>`}).join('')}
   if(sub==='reading'){h+=`<h2>Lesen & Hören 🎧</h2><p class="hint">Bei „Hören“ wird die Geschichte vorgelesen, ohne dass du den Text siehst. Das ist gutes Training für Listening-Tests.</p>`+UNITS.map(u=>`<div class="card"><b>${u.e} ${esc(READS[u.id].t)}</b><div class="hint">Unit ${u.id}</div><div style="display:flex;gap:8px;margin-top:8px"><button class="btn small" type="button" data-act="rr" data-u="${u.id}">📖 Lesen</button><button class="btn small go" type="button" data-act="rl" data-u="${u.id}">🎧 Hören</button></div></div>`).join('')}
   if(sub==='mistakes'){const d=dueKeys().length;const wr=Object.keys(S.c).filter(k=>validKey(k)&&!RK[k]&&S.c[k][3]>0).sort((a,b)=>S.c[b][3]-S.c[a][3]).slice(0,12);
     h+=`<h2>Fehlertrainer 🩹</h2><p>Hier kommen Wörter, Verben und Grammatik, die heute fällig sind oder bei denen du Fehler gemacht hast. Je öfter du etwas richtig hast, desto seltener kommt es wieder (Wiederholung mit Abständen).</p><button class="btn go wide" type="button" data-act="mist">${d} fällige + Problemfälle üben</button>
@@ -580,6 +595,7 @@ $('#v-train').addEventListener('click',e=>{const t=e.target;const mic=t.closest(
   const eu=t.closest('[data-eu]');if(eu){const id=+eu.dataset.eu;examSel.has(id)?examSel.delete(id):examSel.add(id);eu.classList.toggle('on');return}
   const a=t.closest('[data-act]');if(!a)return;const act=a.dataset.act,u=+a.dataset.u,tp=a.dataset.t;
   if(act==='vtest'){startVocabTest();return}
+  if(act==='psw'){startPractice();return}
   if(act==='vmix'){const a1=sh(W.filter(w=>seen(w.k)&&!mastered(w.k))),a2=sh(W.filter(w=>mastered(w.k))),a3=sh(W.filter(w=>!seen(w.k)));startRun({title:'Vokabeln gemischt',steps:vocabSteps([...a1,...a2,...a3].slice(0,8)),restart:()=>a.click()})}
   if(act==='vu'){startRun({title:'Vokabeln Unit '+u,uc:UNITS[u-1].c,steps:vocabSteps(pickWords(UNITS[u-1].words,10)),restart:()=>a.click()})}
   if(act==='vl')showWordList(u);
@@ -616,7 +632,7 @@ function renderMe(){const l=level(S.xp),a=lvlXp(l),b=lvlXp(l+1);
    ${wr.length?`<h3 style="margin-top:14px">Schwierige Wörter</h3><ul class="list">${wr.map(w=>`<li><span><b>${esc(w.en)}</b> – ${esc(w.de)}</span><span class="pill">${S.c[w.k][3]}× falsch</span></li>`).join('')}</ul>`:''}
    <h3 style="margin-top:14px">Rechtschreibung (Vokabeln geschrieben)</h3>${UNITS.some(u=>S.wr[u.id])?`<table class="tbl"><tr><th>Unit</th><th>richtig geschrieben</th></tr>${UNITS.filter(u=>S.wr[u.id]).map(u=>{const x=S.wr[u.id];return `<tr><td>${u.e} ${u.id} ${esc(u.t)}</td><td>${Math.round(100*x[0]/x[1])} % (${x[1]})</td></tr>`}).join('')}</table>`:'<p class="hint">Noch keine Schreibaufgaben gemacht.</p>'}
    ${(()=>{const sw=W.filter(w=>S.c[w.k]&&S.c[w.k][6]>0).sort((a,b)=>S.c[b.k][6]-S.c[a.k][6]).slice(0,10);return sw.length?`<h3 style="margin-top:14px">Häufigste Schreibfehler</h3><ul class="list">${sw.map(w=>`<li><span><b>${esc(w.en)}</b> – ${esc(w.de)}</span><span class="pill">${S.c[w.k][6]}× falsch geschrieben</span></li>`).join('')}</ul>`:''})()}
-   ${S.vt.length?`<h3 style="margin-top:14px">Vokabeltests</h3><ul class="list">${S.vt.map(x=>`<li><span>${x.d.split('-').reverse().join('.')} · ${x.u?'Unit '+x.u:'gemischt'} · ${x.dir==='en'?'EN → DE':'DE → EN'}</span><b>${x.p} % · Note ${x.note}</b></li>`).join('')}</ul>`:''}
+   ${S.vt.length?`<h3 style="margin-top:14px">Vokabeltests</h3><ul class="list">${S.vt.map(x=>`<li><span>${x.d.split('-').reverse().join('.')} · ${x.m==='mc'?'Auswahl':'Schreiben'} · ${x.u?'Unit '+x.u:'gemischt'} · ${x.dir==='en'?'EN → DE':'DE → EN'}</span><b>${x.p} % · Note ${x.note}</b></li>`).join('')}</ul>`:''}
    ${S.exams.length?`<h3 style="margin-top:14px">Schularbeit-Checks</h3><ul class="list">${S.exams.map(x=>`<li><span>${x.d.split('-').reverse().join('.')} · Unit ${(x.units||[]).join(', ')}</span><b>${x.p} %</b></li>`).join('')}</ul>`:''}`;
   $('#nameIn').value=S.name||'';$('#accentSel').value=S.accent;$('#rateSel').value=String(S.rate);if($('#rateSel').selectedIndex<0)$('#rateSel').value='0.9';
   $('#autoSpk').checked=!!S.auto;$('#sndOn').checked=!!S.snd;$('#goalSel').value=String(S.goal);$('#unlockAll').checked=!!S.unlock;buildVoices();storeInfo()}
