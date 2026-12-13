@@ -1,6 +1,6 @@
 /* English Quest 1 – Lern-App Englisch 1. Klasse AHS (Lionel, MORE! 1) */
 'use strict';
-const VERSION='1.0.2';
+const VERSION='1.1.0';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const sh=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -37,12 +37,31 @@ function lev(a,b){const m=a.length,n=b.length;if(Math.abs(m-n)>2)return 9;const 
 // 2 = richtig, 1 = fast (ein Tippfehler), 0 = falsch
 function checkTyped(inp,answers){if(inp.includes('/')){const ps=inp.split('/').map(x=>checkTyped(x,answers));return ps.every(Boolean)?Math.min(...ps):0}const x=norm(inp);if(!x)return 0;if(answers.includes(x))return 2;if(answers.some(a=>a.length>=5&&lev(a,x)===1))return 1;return 0}
 
+// Deutsche Antworten (Vokabeltest Englisch -> Deutsch): Artikel, Klammern und Umlaut-Schreibweise egal, ein Tippfehler erlaubt
+function normDe(s){return String(s).toLowerCase().replace(/\(.*?\)/g,' ').replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss').replace(/\b(etw|jdn|jdm|jds|jd|sb|sth)\b\.?/g,' ').replace(/[.,!?;:"'’]/g,' ').replace(/-/g,' ').replace(/\s+/g,' ').trim().replace(/^(der|die|das|den|dem|ein|eine|einen|sich|zu) /,'').trim()}
+const deAlts=de=>uniq(de.split(/[;,\/]/).map(normDe).filter(Boolean));
+function checkDe(inp,answers){const x=normDe(inp);if(!x)return 0;if(answers.includes(x))return 2;if(answers.some(a=>a.length>=5&&lev(a,x)<=1))return 2;return 0}
+// Zeigt die richtige Lösung und markiert die Buchstaben rot, die fehlen oder falsch sind
+function diffMark(inp,answers){const x=norm(inp);let best=answers[0],bd=1e9;for(const a of answers){const d0=lev(a,x);if(d0<bd){bd=d0;best=a}}
+  const m=best.length,n=x.length;const L=Array.from({length:m+1},()=>new Array(n+1).fill(0));
+  for(let i=m-1;i>=0;i--)for(let j=n-1;j>=0;j--)L[i][j]=best[i]===x[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
+  if(L[0][0]<m*.5)return esc(best); // ganz anderes Wort: keine Buchstaben-Markierung
+  let i=0,j=0,out='';while(i<m){if(j<n&&best[i]===x[j]){out+=esc(best[i]);i++;j++}else if(j<n&&L[i][j+1]>=L[i+1][j])j++;else{out+=`<span class="dm">${best[i]===' '?'␣':esc(best[i])}</span>`;i++}}return out}
+// Lange Wendungen: das wichtigste Wort wird als Lücke abgefragt
+const STOPW=new Set(['to','the','a','an','of','in','on','at','for','with','and','or','sb','sth','be','is','it','you','your','one','up','out','off','not','no']);
+function clozeOf(w){const raw=w.en.split(' / ')[0];const toks=raw.split(/(\s+)/);let bi=-1,bl=0;
+  toks.forEach((t,i)=>{const c=t.replace(/[^A-Za-z'-]/g,'');if(c.length>bl&&!STOPW.has(c.toLowerCase())&&/^[A-Za-z][A-Za-z-]*$/.test(c)){bl=c.length;bi=i}});
+  if(bi<0||bl<3)return null;const word=toks[bi].replace(/[^A-Za-z'-]/g,'');return{word,shown:toks.map((t,i)=>i===bi?t.replace(word,'_____'):t).join('')}}
+
 /* ================= Speicher ================= */
 const KEY='lionel-englisch-v1',CN='lionel-englisch-state',CU='./lionel-englisch-state.json',IDB='lionel-englisch';
-const DEF={v:2,app:'lionel-more1',name:'Lionel',xp:0,c:{},st:{},days:{},badges:{},hi:{},gp:0,accent:'GB',voice:'auto',rate:.9,auto:true,snd:true,goal:100,unlock:false,exams:[],gs:{},t:0,bk:0};
+const DEF={v:3,vt:[],wr:{},app:'lionel-more1',name:'Lionel',xp:0,c:{},st:{},days:{},badges:{},hi:{},gp:0,accent:'GB',voice:'auto',rate:.9,auto:true,snd:true,goal:100,unlock:false,exams:[],gs:{},t:0,bk:0};
 let S=JSON.parse(JSON.stringify(DEF));
 function adopt(o){if(!o||typeof o!=='object'||typeof o.xp!=='number'||typeof o.c!=='object')return false;S=Object.assign(JSON.parse(JSON.stringify(DEF)),o);migrate();return true}
-function migrate(){if((S.v||1)<2){S.st={};for(const k of Object.keys(S.c))if(/^v\d/.test(k))delete S.c[k];S.v=2}}
+function migrate(){if((S.v||1)<2){S.st={};for(const k of Object.keys(S.c))if(/^v\d/.test(k))delete S.c[k];S.v=2}
+  // v3: Schreib-Training – bereits sichere Wörter brauchen noch eine richtige Schreibantwort für das Häkchen
+  if(S.v<3){for(const k of Object.keys(S.c)){const c=S.c[k];if(!WK[k]||!Array.isArray(c))continue;while(c.length<7)c.push(0);if(c[0]>=3){c[0]=2;c[4]=1}}S.v=3}
+  if(!Array.isArray(S.vt))S.vt=[];if(!S.wr||typeof S.wr!=='object')S.wr={}}
 try{adopt(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}
 function idbOpen(){return new Promise((res,rej)=>{const r=indexedDB.open(IDB,1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function idbPut(j){try{const d=await idbOpen();d.transaction('s','readwrite').objectStore('s').put(j,'state')}catch(e){}}
@@ -71,8 +90,11 @@ const dkey=(d=new Date())=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.ge
 const dn=()=>{const d=new Date();return Math.floor((d.getTime()-d.getTimezoneOffset()*6e4)/864e5)};
 const today=()=>S.days[dkey()]||(S.days[dkey()]={xp:0,q:0,ok:0,ms:0});
 const GAPS=[0,1,2,4,7,14,30];
-function rec(k,ok,soft){const c=S.c[k]||[0,0,0,0];c[2]++;
-  if(ok){if(!soft)c[0]=Math.min(6,c[0]+1);c[1]=dn()+GAPS[c[0]]}else{c[0]=0;c[1]=dn();c[3]++}S.c[k]=c}
+// c = [Stufe, fällig am, gesehen, falsch, Tage richtig geschrieben, letzter Schreibtag, Schreibfehler]
+// Vokabeln: Stufe 3 (= sicher gelernt) erst nach zwei fehlerfreien Schreibantworten an verschiedenen Tagen
+function rec(k,ok,soft,wrote){const c=S.c[k]||[0,0,0,0];c[2]++;const v=!!WK[k];if(v)while(c.length<7)c.push(0);
+  if(ok){if(!soft)c[0]=Math.min(6,c[0]+1);if(v&&wrote&&c[5]!==dn()){c[4]++;c[5]=dn()}if(v&&c[4]<2)c[0]=Math.min(c[0],2);c[1]=dn()+GAPS[c[0]]}
+  else{c[0]=v?Math.max(0,c[0]-1):0;c[1]=dn();c[3]++;if(v&&wrote)c[6]++}S.c[k]=c}
 const box=k=>(S.c[k]||[0])[0];
 const seen=k=>!!S.c[k];
 const mastered=k=>box(k)>=3;
@@ -120,18 +142,21 @@ function distract(pool,ans,n,f){const seenN=new Set([norm(ans)]),out=[];for(cons
 function poolFor(w){const p=UNITS[w.u-1].words.filter(x=>x!==w);return p.length>=6?p:W.filter(x=>x!==w)}
 function qVocab(w,type){const pool=poolFor(w);
   if(type==='letters'&&!/^[a-z]{3,11}$/.test(core(w.en)))type='type';
-  if((type==='type'||type==='dict'||type==='letters')&&!typeable(w))type='de2en';
+  if((type==='type'||type==='dict')&&!typeable(w))type='cloze';if(type==='letters'&&!typeable(w))type='de2en';
   switch(type){
     case 'en2de':return{qt:'mc',kind:'v',key:w.k,label:'Was bedeutet das?',prompt:esc(w.en),say:w.en,opts:sh([w.de,...distract(pool,w.de,3,x=>x.de)]),ans:w.de};
     case 'de2en':return{qt:'mc',kind:'v',key:w.k,label:'Wie heißt das auf Englisch?',prompt:esc(w.de),opts:sh([w.en,...distract(pool,w.en,3,x=>x.en)]),ans:w.en,sayAns:w.en};
     case 'listen':return{qt:'mc',kind:'v',key:w.k,label:'Hör gut zu! Welches Wort war das?',listen:true,say:w.en,opts:sh([w.en,...distract(pool,w.en,3,x=>x.en)]),ans:w.en,extra:w.de};
     case 'dict':return{qt:'type',kind:'v',key:w.k,label:'Hör zu und schreib das Wort auf Englisch',listen:true,say:w.en,answers:alts(w.en),show:w.en,extra:w.de};
     case 'letters':return{qt:'letters',kind:'v',key:w.k,label:'Bau das englische Wort',prompt:esc(w.de),word:core(w.en),show:w.en,sayAns:w.en};
+    case 'cloze':{const c=clozeOf(w);if(!c)return qVocab(w,'de2en');return{qt:'type',kind:'v',key:w.k,label:'Ergänze das fehlende Wort',prompt:esc(w.de)+`<div class="cloze">${esc(c.shown)}</div>`,answers:[norm(c.word)],show:w.en,sayAns:w.en}}
+    case 'deType':return{qt:'type',kind:'v',key:w.k,de:true,label:'Schreib auf Deutsch',prompt:esc(w.en),say:w.en,answers:deAlts(w.de),show:w.de};
     default:return{qt:'type',kind:'v',key:w.k,label:'Schreib auf Englisch',prompt:esc(w.de),answers:alts(w.en),show:w.en,sayAns:w.en};
   }}
 function vocabTypeFor(w,round){const b=box(w.k);
-  if(round===0)return b===0?(Math.random()<.7?'en2de':'listen'):b===1?'de2en':sh(['type','letters','dict','de2en'])[0];
-  return b<=1?sh(['de2en','letters','listen'])[0]:sh(['type','dict','letters'])[0]}
+  // Neue Wörter: einmal antippen, ab der ersten Wiederholung wird geschrieben
+  if(round===0&&b===0)return Math.random()<.7?'en2de':'listen';
+  return b>=2&&Math.random()<.3?'dict':'type'}
 function qVerbMc(v){const ans=v.p;const other=sh(V.filter(x=>x!==v)).slice(0,6).map(x=>x.p);
   const fake=[v.b];if(v.b!=='be')fake.unshift(v.b+(v.b.endsWith('e')?'d':'ed'));
   const opts=sh([ans,...sh(uniq([...fake,...other].filter(x=>x!==ans&&!ans.split(' / ').includes(x)))).slice(0,3)]);
@@ -156,7 +181,7 @@ function verbSteps(vs,intro){const st=[];if(intro)st.push({t:'verbs',vs});
   sh(vs).sort((a,b)=>box(a.k)-box(b.k)).slice(0,Math.min(5,vs.length)).forEach(v=>st.push(qVerbType(v)));return st}
 function readSteps(u,listen){const r=READS[u];return [{t:'read',u,listen},...r.qs.map(it=>qRead(it,listen,r.x))]}
 function checkSteps(u){const U=UNITS[u-1];const ws=sh(U.words);const st=[];
-  ws.slice(0,4).forEach(w=>st.push(qVocab(w,typeable(w)?'type':'de2en')));ws.slice(4,6).forEach(w=>st.push(qVocab(w,'en2de')));
+  ws.slice(0,4).forEach(w=>st.push(qVocab(w,'type')));ws.slice(4,6).forEach(w=>st.push(qVocab(w,'en2de')));
   ws.slice(6,8).forEach(w=>st.push(qVocab(w,typeable(w)?'dict':'listen')));
   sh(U.g.flatMap(t=>GI[t].filter(i=>i.type==='gap'))).slice(0,4).forEach(i=>st.push(qGram(i)));
   sh(unitVerbs(u)).slice(0,3).forEach(v=>st.push(qVerbType(v)));return sh(st)}
@@ -196,8 +221,8 @@ function renderStep(){setBar();const s=R.steps[R.i];const b=$('#rbody'),f=$('#rf
   else if(s.prompt)h+=`<div style="display:flex;gap:12px;align-items:center"><div class="qp${s.sent?' sent':''}" style="flex:1">${s.prompt}</div>${s.say?spkBtn(s.say):''}</div>`;
   if(s.replay)h+=`<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">${spkBtn(s.replay)}${spkBtn(s.replay,1)}<span class="hint">Geschichte nochmal hören</span></div>`;
   if(s.qt==='mc'){h+=`<div class="opts">${s.opts.map((o,i)=>`<button class="opt" type="button" data-o="${i}">${esc(o)}</button>`).join('')}</div>`;f.innerHTML='<p class="hint" style="text-align:center;margin:6px 0">Tippe auf die richtige Antwort.</p>'}
-  if(s.qt==='type'){h+=`<input class="txt" id="ans" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="auf Englisch …">`;f.innerHTML='<button class="btn go wide" id="chk" type="button">Prüfen</button>'}
-  if(s.qt==='verb2'){h+=`<div class="vgrid"><label for="a1">Past simple</label><input class="txt" id="a1" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"><label for="a2">Participle</label><input class="txt" id="a2" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></div>`;f.innerHTML='<button class="btn go wide" id="chk" type="button">Prüfen</button>'}
+  if(s.qt==='type'){h+=`<input class="txt" id="ans" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" placeholder="${s.de?'auf Deutsch':'auf Englisch'} …">`;f.innerHTML='<button class="btn go wide" id="chk" type="button">Prüfen</button>'}
+  if(s.qt==='verb2'){h+=`<div class="vgrid"><label for="a1">Past simple</label><input class="txt" id="a1" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next"><label for="a2">Participle</label><input class="txt" id="a2" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done"></div>`;f.innerHTML='<button class="btn go wide" id="chk" type="button">Prüfen</button>'}
   if(s.qt==='order'||s.qt==='letters'){const parts=s.qt==='order'?s.ans.split(' '):s.word.split('');let mix=sh(parts.map((p,i)=>({p,i})));if(mix.map(m=>m.p).join()===parts.join()&&parts.length>1)mix=mix.reverse();
     s.mix=mix;s.pick=[];h+=`<div class="tilesw" id="dst"></div><div class="tilesw src" id="src">${mix.map((m,j)=>`<button class="wt" type="button" data-j="${j}">${esc(m.p)}</button>`).join('')}</div>`;f.innerHTML='<button class="btn go wide" id="chk" type="button" disabled>Prüfen</button>'}
   b.innerHTML=h;
@@ -210,26 +235,54 @@ function judge(ok,soft,given){const s=R.steps[R.i];if(R.answered)return;R.answer
   if(!s.retry){R.n++;today().q++;const c=R.cat[s.kind]||(R.cat[s.kind]=[0,0]);c[1]++;
     if(ok){R.ok++;today().ok++;c[0]++;R.combo++;R.best=Math.max(R.best,R.combo);const g=10+(R.combo%5===0?5:0);R.xp+=g;addXp(g)}else R.combo=0;
     if(s.kind==='g'){const t=GK[s.key].t,gs=S.gs[t]||(S.gs[t]=[0,0]);gs[1]++;if(ok)gs[0]++}
-    if(s.kind!=='r'||true)rec(s.key,ok,soft);
-    if(!ok&&s.kind!=='r'&&!R.noRetry)R.steps.push(Object.assign({},s,{retry:true,opts:s.opts?sh(s.opts):s.opts}))}
+    const wrote=s.kind==='v'&&s.qt==='type'&&!s.de;
+    rec(s.key,ok,soft,wrote);
+    if(wrote){const u=WK[s.key].u,x=S.wr[u]||(S.wr[u]=[0,0]);x[1]++;if(ok)x[0]++}
+    if(R.test){R.log.push({s,given,ok});save();R.i++;renderStep();return}
+    if(!ok&&s.kind!=='r'&&!R.noRetry){const cp=Object.assign({},s,{retry:true,opts:s.opts?sh(s.opts):s.opts});
+      // Vokabeln kommen nach drei anderen Aufgaben noch einmal dran
+      if(s.kind==='v')R.steps.splice(Math.min(R.steps.length,R.i+4),0,cp);else R.steps.push(cp)}}
   else if(ok){R.xp+=2;addXp(2)}
   beep(ok?'ok':'no');save();setBar();
   const f=$('#rfoot');f.className='rfoot '+(ok?'ok':'no');
   const praise=sh(['Super!','Genau!','Perfekt!','Stark!','Yes! 🎉','Richtig!','Klasse!','Well done!'])[0];
   let x='';if(soft)x='Fast perfekt! Achte auf die Schreibweise: <b>'+esc(s.show)+'</b>';
+  else if(!ok&&s.qt==='type'&&s.kind==='v'&&given!=null&&!s.de){x=`Du: <s>${esc(given)}</s><br>Richtig: <b class="dmw">${diffMark(given,s.answers)}</b>`+(norm(s.show)!==s.answers[0]?`<br><span class="hint">${esc(s.show)}</span>`:'')}
   else if(!ok){x='Richtig ist: <b>'+esc(s.show||s.ans)+'</b>';if(s.tip)x+='<br>💡 '+esc(s.tip)}
   else if(s.show&&s.qt!=='mc')x='<b>'+esc(s.show)+'</b>';else if(s.tip)x='💡 '+esc(s.tip);
   if(s.extra)x+=(x?'<br>':'')+esc(s.extra);
-  f.innerHTML=`<div class="fb">${ok?(soft?'Fast! 👍':praise):'Nicht ganz 💪'}</div>${x?`<div class="fbx">${x}</div>`:''}<button class="btn ${ok?'green':'red'} wide" id="next" type="button">Weiter</button>`;
-  if(S.auto&&s.sayAns)speak(s.sayAns);setTimeout(()=>{const n=$('#next');n&&n.focus({preventScroll:true})},50)}
+  // Falsch geschriebene Vokabel: einmal richtig abschreiben, dann geht es weiter
+  const copy=!ok&&s.qt==='type'&&s.kind==='v'&&!s.de;
+  f.innerHTML=`<div class="fb">${ok?(soft?'Fast! 👍':praise):'Nicht ganz 💪'}</div>${x?`<div class="fbx">${x}</div>`:''}${copy?`<input class="txt" id="cp" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" placeholder="Schreib es einmal richtig ab …" style="margin:8px 0">`:''}<button class="btn ${ok?'green':'red'} wide" id="next" type="button"${copy?' disabled':''}>Weiter</button>`;
+  if(S.auto&&s.sayAns)speak(s.sayAns);setTimeout(()=>{const n=copy?$('#cp'):$('#next');n&&n.focus({preventScroll:true})},50)}
+$('#run').addEventListener('input',e=>{if(e.target.id!=='cp'||!R)return;const s=R.steps[R.i];if(!s)return;const ok=checkTyped(e.target.value,s.answers)===2;
+  const n=$('#next');if(ok&&n.disabled){n.disabled=false;e.target.classList.add('ok');beep('ok')}})
 function checkCurrent(){const s=R.steps[R.i];
-  if(s.qt==='type'){const v=$('#ans').value;if(!v.trim())return;const r=checkTyped(v,s.answers);$('#ans').classList.add(r?'ok':'no');$('#ans').readOnly=true;judge(r>0,r===1)}
+  if(s.qt==='type'){const v=$('#ans').value;if(!v.trim())return;const r=s.de?checkDe(v,s.answers):checkTyped(v,s.answers);
+    // Vokabeln: Rechtschreibung streng (Tippfehler = falsch); Verben wie bisher
+    const strict=s.kind==='v';const ok=strict?r===2:r>0;$('#ans').classList.add(ok?'ok':'no');$('#ans').readOnly=true;judge(ok,!strict&&r===1,v)}
   else if(s.qt==='verb2'){const a=$('#a1').value,b=$('#a2').value;if(!a.trim()||!b.trim())return;
     const pa=s.v.p.split(' / ').map(norm),pb=s.v.pp.split(' / ').map(norm);const ra=checkTyped(a,pa),rb=checkTyped(b,pb);
     $('#a1').classList.add(ra?'ok':'no');$('#a2').classList.add(rb?'ok':'no');$('#a1').readOnly=$('#a2').readOnly=true;judge(ra>0&&rb>0,(ra===1||rb===1)&&ra>0&&rb>0)}
   else if(s.qt==='order'||s.qt==='letters'){const got=s.pick.map(j=>s.mix[j].p).join(s.qt==='order'?' ':'');const want=s.qt==='order'?s.ans:s.word;
     const ok=norm(got)===norm(want);if(!s.show)s.show=want;judge(ok)}}
-function finishRun(){const pct=R.n?R.ok/R.n:0;const st=pct>=.9?3:pct>=.75?2:pct>=.5?1:0;let bonus=0;
+function startVocabTest(){const u=+$('#vtU').value,dir=$('#vtD').value;let pool=u?UNITS[u-1].words:W.filter(w=>seen(w.k));
+  if(pool.length<10){toast('Du hast noch zu wenige Wörter gesehen. Wähl bitte eine Unit.');return}
+  const ws=sh(pool).slice(0,20);
+  startRun({title:'Vokabeltest '+(u?'Unit '+u:'gemischt'),uc:u?UNITS[u-1].c:null,test:true,noRetry:true,log:[],vt:{u,dir},steps:ws.map(w=>qVocab(w,dir==='en'?'deType':'type')),restart:startVocabTest})}
+const NOTEN=[[90,1,'Sehr gut'],[80,2,'Gut'],[65,3,'Befriedigend'],[50,4,'Genügend'],[0,5,'Nicht genügend']];
+function finishTest(){const n=R.log.length,ok=R.log.filter(l=>l.ok).length,p=n?Math.round(100*ok/n):0;const nt=NOTEN.find(x=>p>=x[0]);
+  S.vt.unshift({d:dkey(),u:R.vt.u,dir:R.vt.dir,p,ok,n,note:nt[1]});S.vt=S.vt.slice(0,15);
+  const bad=R.log.filter(l=>!l.ok);R.vtWrong=bad.map(l=>WK[l.s.key]);const nb=checkBadges();save();beep('done');if(p>=90)confetti();
+  $('#runBar').style.width='100%';
+  $('#rbody').innerHTML=`<div class="res"><h2>Vokabeltest ✍️</h2><div class="num">${ok} / ${n}</div><p class="hint">${p} % richtig</p>
+   <div class="card"><b style="font:800 26px var(--display)">Note ${nt[1]}</b><div class="hint">${nt[2]} · Schlüssel: ab 90 % Sehr gut, ab 80 % Gut, ab 65 % Befriedigend, ab 50 % Genügend</div></div>
+   ${bad.length?`<div class="card" style="text-align:left"><h3>Fehlerwörter</h3><ul class="list">${bad.map(l=>`<li><span>${esc(l.s.de?WK[l.s.key].en:WK[l.s.key].de)}<br><s class="hint">${esc(l.given||'–')}</s></span><b class="dmw">${l.s.de?esc(l.s.show):diffMark(l.given||'',l.s.answers)}</b></li>`).join('')}</ul>
+   <button class="btn go wide" id="vtFix" type="button">Fehlerwörter jetzt üben</button></div>`:'<p>Alles richtig! 🏆</p>'}
+   <p><span class="pill">+${R.xp} XP</span></p>${nb.map(b=>`<div class="card"><div style="font-size:40px">${b.i}</div><b>Neues Abzeichen: ${esc(b.n)}</b></div>`).join('')}</div>`;
+  $('#rfoot').innerHTML=`<div style="display:flex;gap:10px"><button class="btn wide" id="again" type="button">Neuer Test</button><button class="btn go wide" id="done" type="button">Fertig</button></div>`;
+  R.finished=true}
+function finishRun(){if(R.test)return finishTest();const pct=R.n?R.ok/R.n:0;const st=pct>=.9?3:pct>=.75?2:pct>=.5?1:0;let bonus=0;
   if(R.station){const old=S.st[R.station]||0;if(st>old)S.st[R.station]=st;if(st>0){bonus=10+st*10;if(old===0)bonus+=20}}
   else if(R.exam){S.exams.unshift({d:dkey(),p:Math.round(pct*100),cat:R.cat,units:R.units});S.exams=S.exams.slice(0,10)}
   R.xp+=bonus;addXp(bonus);const nb=checkBadges();save();beep('done');if(st>=2)confetti();
@@ -252,6 +305,7 @@ $('#run').addEventListener('click',e=>{const t=e.target;
   if(!R&&!G)return;
   if(G){gameClick(e);return}
   if(t.closest('#done')){closeRun();return}
+  if(t.closest('#vtFix')){const ws=R.vtWrong||[];closeRun();setTimeout(()=>startRun({title:'Fehlerwörter üben',steps:[...ws.map(w=>({t:'intro',w})),...sh(ws).map(w=>qVocab(w,'type'))]}),150);return}
   if(t.closest('#again')){const r=R;closeRun();setTimeout(()=>r.restart?r.restart():null,150);return}
   if(t.closest('#next')){if(R.finished)return closeRun();R.i++;renderStep();return}
   if(t.closest('#showTxt')){$('#rtx').hidden=!$('#rtx').hidden;return}
@@ -376,7 +430,7 @@ function gRunner(){const g=G;const verbMode=g.type==='jumper';const vs=g.verbs&&
   $('#rbody').innerHTML=`${gTop('<span id="gL">❤️❤️❤️❤️❤️</span> · ⏱ <span id="gT">75</span> · ✅ <span id="gS">0</span>')}
    <div class="card" style="margin:0 0 8px;text-align:center;padding:10px"><span class="hint" id="gH">${verbMode?'Spring zur richtigen Verbform!':'Sammle das richtige englische Wort!'}</span><div class="qp" id="gQ" style="margin:2px 0;font-size:22px">Los geht's!</div></div>
    <canvas id="rc" style="width:100%;height:340px;border-radius:20px;display:block;touch-action:manipulation"></canvas>
-   <p class="hint" style="text-align:center;margin-top:8px">Tippe zum Springen. Nochmal tippen = Doppelsprung. Weich den Kisten aus!</p>`;
+   <p class="hint" style="text-align:center;margin-top:8px">Tippe zum Springen. Nochmal tippen = Doppelsprung. Weich den Hindernissen aus!</p>`;
   const cv=$('#rc'),dpr=Math.min(2,devicePixelRatio||1),W0=cv.clientWidth,H=340;cv.width=W0*dpr;cv.height=H*dpr;const x=cv.getContext('2d');x.scale(dpr,dpr);
   const GY=H-56,P={x:56,y:GY-40,w:34,h:40,vy:0,jumps:0},GR=.0024,JV=-.78;let spd=.2,last=performance.now(),dist=0,nextQ=900,nextO=600,inv=0,ents=[],flash=null,run=0;
   const hills=[...Array(6)].map((_,i)=>({x:i*140,h:40+Math.random()*50}));const stars=[...Array(40)].map(()=>({x:Math.random()*W0,y:Math.random()*(GY-60),r:Math.random()*1.6+.4}));
@@ -391,11 +445,22 @@ function gRunner(){const g=G;const verbMode=g.type==='jumper';const vs=g.verbs&&
   g.timer=setInterval(()=>{g.time--;const t=$('#gT');if(t)t.textContent=g.time;$('#runBar').style.width=(100*(75-g.time)/75)+'%';if(g.time<=0)gameOver()},1000);
   const hurt=()=>{if(inv>0)return;g.hearts--;inv=1200;beep('no');$('#gL').textContent='❤️'.repeat(Math.max(0,g.hearts))+'🤍'.repeat(5-Math.max(0,g.hearts));if(g.hearts<=0)gameOver()};
   const rr=(a,b,w,h,r)=>{x.beginPath();x.roundRect?x.roundRect(a,b,w,h,r):x.rect(a,b,w,h);x.fill()};
-  function frame(now){if(g.dead)return;const dt=Math.min(40,now-last);last=now;run+=dt;spd=.2+Math.min(.16,run/300000);dist+=spd*dt;
+  // Hindernisse: [Art, Breite, Höhe]
+  const OBS=[['box',30,30],['cone',26,34],['rock',46,22],['tire',32,32],['bush',40,28],['log',54,20],['hydrant',22,36]];
+  const circ=(cx,cy,r)=>{x.beginPath();x.arc(cx,cy,r,0,7);x.fill()};
+  function drawOb(e){const X=e.x,Y=e.y,w=e.w,h=e.h;x.lineWidth=2;
+    if(e.k==='cone'){x.fillStyle='#ff7a00';x.beginPath();x.moveTo(X+w/2,Y);x.lineTo(X+w,Y+h);x.lineTo(X,Y+h);x.closePath();x.fill();x.fillStyle='#fff';x.fillRect(X+w*.3,Y+h*.45,w*.4,5);x.fillStyle='#c25500';x.fillRect(X-3,Y+h-4,w+6,4)}
+    else if(e.k==='rock'){x.fillStyle='#8a8f98';x.beginPath();x.ellipse(X+w/2,Y+h,w/2,h,0,Math.PI,0);x.fill();x.fillStyle='#b3b8c0';circ(X+w*.35,Y+h*.45,4)}
+    else if(e.k==='tire'){x.fillStyle='#2b2b2b';circ(X+w/2,Y+h/2,h/2);x.fillStyle='#777';circ(X+w/2,Y+h/2,h/4)}
+    else if(e.k==='bush'){x.fillStyle='#2e9e48';circ(X+w*.25,Y+h*.6,h*.42);circ(X+w*.75,Y+h*.6,h*.42);circ(X+w*.5,Y+h*.4,h*.5);x.fillStyle='#e8233f';circ(X+w*.4,Y+h*.4,2.5);circ(X+w*.7,Y+h*.6,2.5)}
+    else if(e.k==='log'){x.fillStyle='#8b5a2b';rr(X,Y,w,h,8);x.fillStyle='#c48a4a';circ(X+w-8,Y+h/2,h/2-3);x.fillStyle='#8b5a2b';circ(X+w-8,Y+h/2,3)}
+    else if(e.k==='hydrant'){x.fillStyle='#e8233f';rr(X+3,Y+6,w-6,h-6,4);rr(X,Y+14,w,7,3);x.fillStyle='#b3122a';rr(X+5,Y,w-10,9,4)}
+    else{x.fillStyle=verbMode?'#ff3d8b':'#a0522d';rr(X,Y,w,h,6);x.strokeStyle='#0003';x.strokeRect(X+5,Y+5,w-10,h-10)}}
+  function frame(now){if(g.dead)return;const dt=Math.min(40,now-last);last=now;run+=dt;spd=verbMode?.2+Math.min(.16,run/300000):.14+Math.min(.07,run/400000);dist+=spd*dt;
     P.vy+=GR*dt;P.y+=P.vy*dt;if(P.y>=GY-P.h){P.y=GY-P.h;P.vy=0;P.jumps=0}inv=Math.max(0,inv-dt);
     nextQ-=spd*dt;nextO-=spd*dt;
-    if(nextQ<=0&&!ents.some(e=>e.t==='orb')){ask();nextQ=620+Math.random()*120;nextO=Math.min(nextO,320)}
-    if(nextO<=0){if(!ents.some(e=>e.t==='orb'&&Math.abs(e.x-(W0+40))<170))ents.push({t:'box',x:W0+20,y:GY-30,w:30,h:30});nextO=260+Math.random()*260}
+    if(nextQ<=0&&!ents.some(e=>e.t==='orb')){ask();nextQ=(verbMode?620:500)+Math.random()*120;nextO=Math.min(nextO,320)}
+    if(nextO<=0){if(!ents.some(e=>e.t==='orb'&&Math.abs(e.x-(W0+40))<170)){const o=sh(OBS)[0];ents.push({t:'box',k:o[0],x:W0+20,y:GY-o[2],w:o[1],h:o[2]})}nextO=(verbMode?260:300)+Math.random()*260}
     for(const e of ents)e.x-=spd*dt;
     for(const e of ents){if(e.gone)continue;
       if(e.t==='box'&&P.x+P.w-6>e.x&&P.x+6<e.x+e.w&&P.y+P.h-4>e.y){hurt();e.gone=true}
@@ -413,7 +478,7 @@ function gRunner(){const g=G;const verbMode=g.type==='jumper';const vs=g.verbs&&
     else{x.fillStyle='#fff8';for(let i=0;i<3;i++){const cx=((i*170-dist*.1)%(W0+120)+W0+120)%(W0+120)-60;x.beginPath();x.arc(cx,50+i*18,18,0,7);x.arc(cx+20,44+i*18,22,0,7);x.arc(cx+42,52+i*18,16,0,7);x.fill()}}
     x.fillStyle=verbMode?'#2a1a7a':'#8fd694';for(const h of hills){const hx=((h.x-dist*.3)%(W0+280)+W0+280)%(W0+280)-140;x.beginPath();x.ellipse(hx,GY,110,h.h,0,Math.PI,0);x.fill()}
     x.fillStyle=verbMode?'#0b7fa8':'#ffb000';x.fillRect(0,GY,W0,H-GY);x.fillStyle=verbMode?'#086a8c':'#ff8a00';for(let i=-1;i<W0/24+1;i++){x.fillRect(i*24-(dist%24),GY,12,8)}
-    for(const e of ents){if(e.t==='box'){x.fillStyle=verbMode?'#ff3d8b':'#a0522d';rr(e.x,e.y,e.w,e.h,6);x.strokeStyle='#0003';x.lineWidth=2;x.strokeRect(e.x+5,e.y+5,e.w-10,e.h-10)}
+    for(const e of ents){if(e.t==='box')drawOb(e)
       if(e.t==='orb'&&!e.gone){x.font='800 16px Nunito, system-ui';e.w=Math.max(70,x.measureText(e.txt).width+24);const ox=e.x-e.w/2;
         x.fillStyle=e.res==='ok'?'#1fbf6a':e.res==='no'?'#ff4757':'#ffffff';x.shadowColor='#0003';x.shadowBlur=8;rr(ox,e.y-18,e.w,36,18);x.shadowBlur=0;
         x.fillStyle=e.res?'#fff':'#1d1840';x.textAlign='center';x.textBaseline='middle';x.fillText(e.txt,e.x,e.y+1)}}
@@ -466,7 +531,7 @@ $('#dueGo').addEventListener('click',()=>startMistakes(true));
 
 function startMistakes(dueOnly){let keys=dueKeys();if(!dueOnly){const wrong=Object.keys(S.c).filter(k=>validKey(k)&&!RK[k]&&S.c[k][3]>0&&S.c[k][0]<4).sort((a,b)=>S.c[b][3]-S.c[a][3]);keys=uniq([...keys,...wrong])}
   keys=sh(keys).sort((a,b)=>box(a)-box(b)).slice(0,15);
-  const steps=keys.map(k=>WK[k]?qVocab(WK[k],box(k)<1?'de2en':sh(['type','de2en','dict','letters'])[0]):VK[k]?qVerbType(VK[k]):qGram(GK[k]));
+  const steps=keys.map(k=>WK[k]?qVocab(WK[k],sh(['type','type','dict'])[0]):VK[k]?qVerbType(VK[k]):qGram(GK[k]));
   if(!steps.length){toast('Super, gerade gibt es nichts zu wiederholen!');return}
   startRun({title:'Wiederholen',steps,restart:()=>startMistakes(dueOnly)})}
 
@@ -476,6 +541,11 @@ function trainBack(){return '<button class="btn small" type="button" data-go="ba
 function showTrain(sub){const T=$('#v-train .tiles'),B=$('#trainSub');if(!sub||sub==='back'){T.hidden=false;B.innerHTML='';$('#mistCount').textContent=dueKeys().length+' fällig';return}
   T.hidden=true;let h=trainBack();
   if(sub==='vocab'){h+=`<h2>Vokabeln 📖</h2><button class="btn go wide" type="button" data-act="vmix">Gemischt aus allen Units üben</button>`+UNITS.map(u=>`<div class="card" style="border-left:8px solid ${u.c}"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><b>${u.e} Unit ${u.id}: ${esc(u.t)}</b><div class="hint">${countM(u.words)} / ${u.words.length} sicher · ${u.words.filter(w=>seen(w.k)).length} gesehen</div></div></div><div style="display:flex;gap:8px;margin-top:8px"><button class="btn small" type="button" data-act="vu" data-u="${u.id}">Üben</button><button class="btn small" type="button" data-act="vl" data-u="${u.id}">Wortliste</button></div></div>`).join('')}
+  if(sub==='vtest'){h+=`<h2>Vokabeltest ✍️</h2><p class="hint">Wie eine Vokabelüberprüfung in der Schule: 20 Wörter, alles wird geschrieben. Die Auflösung kommt erst am Ende, mit Note.</p>
+    <div class="field"><select id="vtU"><option value="0">Alle Wörter, die ich schon gesehen habe</option>${UNITS.map(u=>`<option value="${u.id}">Unit ${u.id}: ${esc(u.t)}</option>`).join('')}</select></div>
+    <div class="field"><select id="vtD"><option value="de">Deutsch → Englisch schreiben</option><option value="en">Englisch → Deutsch schreiben</option></select></div>
+    <button class="btn go wide" type="button" data-act="vtest">Test starten</button>
+    ${S.vt.length?`<div class="card"><h3>Letzte Tests</h3><ul class="list">${S.vt.map(x=>`<li><span>${x.d.split('-').reverse().join('.')} · ${x.u?'Unit '+x.u:'gemischt'} · ${x.dir==='en'?'EN → DE':'DE → EN'}</span><b>${x.ok}/${x.n} · Note ${x.note}</b></li>`).join('')}</ul></div>`:''}`}
   if(sub==='verbs'){h+=`<h2>Irregular Verbs ⚡</h2><p class="hint">${countM(V)} von ${V.length} Verben sicher gelernt. ✅ = sicher</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn go" type="button" data-act="vtrain">10 Verben trainieren</button><button class="btn" type="button" data-act="vblitz">⚡ Verb-Blitz</button></div>
     <div class="card"><p class="hint">Das past simple kommt in MORE! 1 ab Unit 12. Im Lernpfad gibt es die Verb-Station deshalb in Unit 12 bis 15.</p><table class="tbl"><tr><th>Grundform</th><th>Past simple</th><th></th></tr>${V.map(v=>`<tr><td><b>${esc(v.b)}</b> ${mastered(v.k)?'✅':''}<br><span class="hint">${esc(v.de)}</span></td><td>${esc(v.p)}</td><td>${spkBtn(`${v.b}, ${v.p}`,1)}</td></tr>`).join('')}</table></div>`}
   if(sub==='grammar'){h+=`<h2>Grammatik 🧩</h2>`+Object.keys(GRAMMAR).map(t=>{const g=GRAMMAR[t],gs=S.gs[t];const us=UNITS.filter(u=>u.g.includes(t)).map(u=>u.id);return `<div class="card"><b>${esc(g.t)}</b><div class="hint">${esc(g.de)} · ${us.length?'Unit '+us.join(', '):'Zusatzthema'}${gs?` · ${Math.round(100*gs[0]/gs[1])} % richtig`:''}</div><div style="display:flex;gap:8px;margin-top:8px"><button class="btn small" type="button" data-act="gex" data-t="${t}">Erklärung</button><button class="btn small go" type="button" data-act="gq" data-t="${t}">Üben</button></div><div class="expl" id="ex-${t}" hidden style="margin-top:10px">${g.ex}</div></div>`}).join('')}
@@ -499,7 +569,7 @@ function spNext(){const u=+($('#spU')||{value:0}).value;let pool=u?UNITS[u-1].wo
 function showWordList(u){const U=UNITS[u-1];$('#trainSub').innerHTML=trainBack()+`<h2>${U.e} Unit ${u}: ${esc(U.t)}</h2><p class="hint">✅ = sicher gelernt</p><div class="card"><ul class="list">${U.words.map(w=>`<li><span><b>${esc(w.en)}</b> ${mastered(w.k)?'✅':''}<br><span class="hint">${esc(w.de)}</span></span>${spkBtn(w.en)}</li>`).join('')}</ul></div>`+trainBack();scrollTo(0,0)}
 function startExam(){const us=[...examSel].sort((a,b)=>a-b);if(!us.length){toast('Bitte zuerst mindestens eine Unit wählen.');return}
   const Us=us.map(i=>UNITS[i-1]);const ws=sh(Us.flatMap(u=>u.words));const st=[];
-  ws.slice(0,5).forEach(w=>st.push(qVocab(w,typeable(w)?'type':'de2en')));ws.slice(5,8).forEach(w=>st.push(qVocab(w,'en2de')));
+  ws.slice(0,5).forEach(w=>st.push(qVocab(w,'type')));ws.slice(5,8).forEach(w=>st.push(qVocab(w,'en2de')));
   ws.slice(8,10).forEach(w=>st.push(qVocab(w,typeable(w)?'dict':'listen')));
   sh(uniq(Us.flatMap(u=>u.g)).flatMap(t=>GI[t])).slice(0,6).forEach(i=>st.push(qGram(i)));
   sh(us.flatMap(unitVerbs)).slice(0,4).forEach(v=>st.push(qVerbType(v)));
@@ -509,6 +579,7 @@ $('#v-train').addEventListener('click',e=>{const t=e.target;const mic=t.closest(
   const g=t.closest('[data-go]');if(g){showTrain(g.dataset.go);return}
   const eu=t.closest('[data-eu]');if(eu){const id=+eu.dataset.eu;examSel.has(id)?examSel.delete(id):examSel.add(id);eu.classList.toggle('on');return}
   const a=t.closest('[data-act]');if(!a)return;const act=a.dataset.act,u=+a.dataset.u,tp=a.dataset.t;
+  if(act==='vtest'){startVocabTest();return}
   if(act==='vmix'){const a1=sh(W.filter(w=>seen(w.k)&&!mastered(w.k))),a2=sh(W.filter(w=>mastered(w.k))),a3=sh(W.filter(w=>!seen(w.k)));startRun({title:'Vokabeln gemischt',steps:vocabSteps([...a1,...a2,...a3].slice(0,8)),restart:()=>a.click()})}
   if(act==='vu'){startRun({title:'Vokabeln Unit '+u,uc:UNITS[u-1].c,steps:vocabSteps(pickWords(UNITS[u-1].words,10)),restart:()=>a.click()})}
   if(act==='vl')showWordList(u);
@@ -543,6 +614,9 @@ function renderMe(){const l=level(S.xp),a=lvlXp(l),b=lvlXp(l+1);
    <h3 style="margin-top:14px">Units</h3><table class="tbl"><tr><th>Unit</th><th>Sterne</th><th>Wörter sicher</th></tr>${UNITS.map(u=>`<tr><td>${u.e} ${u.id} ${esc(u.t)}</td><td>${stOf(u.id).reduce((a,s)=>a+stars(u.id,s.id),0)}/${stOf(u.id).length*3}</td><td>${countM(u.words)}/${u.words.length}</td></tr>`).join('')}</table>
    <h3 style="margin-top:14px">Grammatik</h3><table class="tbl">${Object.keys(GRAMMAR).map(t=>{const g=S.gs[t];return `<tr><td>${esc(GRAMMAR[t].t)}</td><td>${g?Math.round(100*g[0]/g[1])+' % ('+g[1]+')':'<span class="hint">noch nicht geübt</span>'}</td></tr>`}).join('')}</table>
    ${wr.length?`<h3 style="margin-top:14px">Schwierige Wörter</h3><ul class="list">${wr.map(w=>`<li><span><b>${esc(w.en)}</b> – ${esc(w.de)}</span><span class="pill">${S.c[w.k][3]}× falsch</span></li>`).join('')}</ul>`:''}
+   <h3 style="margin-top:14px">Rechtschreibung (Vokabeln geschrieben)</h3>${UNITS.some(u=>S.wr[u.id])?`<table class="tbl"><tr><th>Unit</th><th>richtig geschrieben</th></tr>${UNITS.filter(u=>S.wr[u.id]).map(u=>{const x=S.wr[u.id];return `<tr><td>${u.e} ${u.id} ${esc(u.t)}</td><td>${Math.round(100*x[0]/x[1])} % (${x[1]})</td></tr>`}).join('')}</table>`:'<p class="hint">Noch keine Schreibaufgaben gemacht.</p>'}
+   ${(()=>{const sw=W.filter(w=>S.c[w.k]&&S.c[w.k][6]>0).sort((a,b)=>S.c[b.k][6]-S.c[a.k][6]).slice(0,10);return sw.length?`<h3 style="margin-top:14px">Häufigste Schreibfehler</h3><ul class="list">${sw.map(w=>`<li><span><b>${esc(w.en)}</b> – ${esc(w.de)}</span><span class="pill">${S.c[w.k][6]}× falsch geschrieben</span></li>`).join('')}</ul>`:''})()}
+   ${S.vt.length?`<h3 style="margin-top:14px">Vokabeltests</h3><ul class="list">${S.vt.map(x=>`<li><span>${x.d.split('-').reverse().join('.')} · ${x.u?'Unit '+x.u:'gemischt'} · ${x.dir==='en'?'EN → DE':'DE → EN'}</span><b>${x.p} % · Note ${x.note}</b></li>`).join('')}</ul>`:''}
    ${S.exams.length?`<h3 style="margin-top:14px">Schularbeit-Checks</h3><ul class="list">${S.exams.map(x=>`<li><span>${x.d.split('-').reverse().join('.')} · Unit ${(x.units||[]).join(', ')}</span><b>${x.p} %</b></li>`).join('')}</ul>`:''}`;
   $('#nameIn').value=S.name||'';$('#accentSel').value=S.accent;$('#rateSel').value=String(S.rate);if($('#rateSel').selectedIndex<0)$('#rateSel').value='0.9';
   $('#autoSpk').checked=!!S.auto;$('#sndOn').checked=!!S.snd;$('#goalSel').value=String(S.goal);$('#unlockAll').checked=!!S.unlock;buildVoices();storeInfo()}
